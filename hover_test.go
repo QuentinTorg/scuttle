@@ -1,0 +1,91 @@
+package main
+
+import (
+	"context"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+func passiveMotion(m model, x, y int) (model, tea.Cmd) {
+	next, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonNone, Action: tea.MouseActionMotion})
+	return next.(model), cmd
+}
+func TestHoverCoalescesAndRendersFinalPosition(t *testing.T) {
+	m := testModel(t)
+	_, rs := m.render()
+	var first, last region
+	for _, r := range rs {
+		if r.Action == "filter" {
+			first = r
+		}
+		if r.Action == "filters" {
+			last = r
+		}
+	}
+	before := m.frame
+	var cmd tea.Cmd
+	m, cmd = passiveMotion(m, first.X, first.Y)
+	if cmd == nil || !m.hoverPending || m.frame != before {
+		t.Fatal("hover did not defer expensive frame")
+	}
+	token := m.hoverSerial
+	m, cmd = passiveMotion(m, last.X, last.Y)
+	if cmd != nil || m.hoverSerial != token || m.frame != before {
+		t.Fatal("hover burst scheduled extra work")
+	}
+	next, _ := m.Update(hoverFrameMsg{token})
+	m = next.(model)
+	if m.hoverPending || m.frame == before || m.frame.hover != hoverTarget(m.frame.regions, last.X, last.Y) {
+		t.Fatal("final hover position was lost")
+	}
+	settled := m.frame
+	m, cmd = passiveMotion(m, last.X+1, last.Y)
+	if cmd != nil || m.frame != settled {
+		t.Fatal("same-button motion rebuilt frame")
+	}
+	next, cmd = m.Update(hoverFrameMsg{token})
+	m = next.(model)
+	if cmd != nil || m.frame != settled {
+		t.Fatal("stale hover tick rebuilt frame")
+	}
+}
+func TestClickIsImmediateAndInvalidatesQueuedHover(t *testing.T) {
+	m := testModel(t)
+	_, rs := m.render()
+	for _, r := range rs {
+		if r.Action == "filter" {
+			m, _ = passiveMotion(m, r.X, r.Y)
+			break
+		}
+	}
+	token := m.hoverSerial
+	m, _ = rowMouse(t, m, 0, tea.MouseActionPress, false)
+	if len(m.selected) != 1 || m.hoverPending || m.drag == nil {
+		t.Fatal("click was delayed by hover")
+	}
+	clicked := m.frame
+	next, _ := m.Update(hoverFrameMsg{token})
+	m = next.(model)
+	if m.frame != clicked || len(m.selected) != 1 {
+		t.Fatal("stale hover changed click result")
+	}
+	m, _ = rowMouse(t, m, 3, tea.MouseActionMotion, false)
+	if len(m.selected) != 4 || m.hoverPending {
+		t.Fatal("active drag was throttled")
+	}
+}
+func BenchmarkPassiveHover(b *testing.B) {
+	backend := newDemo()
+	s, _ := backend.Load(context.Background())
+	m := newModel(backend, true)
+	next, _ := m.Update(loadedMsg{s, nil})
+	m = next.(model)
+	next, _ = m.Update(tea.WindowSizeMsg{Width: 140, Height: 38})
+	m = next.(model)
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		m, _ = passiveMotion(m, n%100+1, 4)
+		_ = m.View()
+	}
+}
