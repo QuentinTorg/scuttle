@@ -52,6 +52,7 @@ func TestHoverCoalescesAndRendersFinalPosition(t *testing.T) {
 }
 func TestClickIsImmediateAndInvalidatesQueuedHover(t *testing.T) {
 	m := testModel(t)
+	m.mode = "Unused" // This gesture needs a contiguous range of selectable rows.
 	_, rs := m.render()
 	for _, r := range rs {
 		if r.Action == "filter" {

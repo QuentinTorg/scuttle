@@ -68,6 +68,7 @@ func TestDragRangeShrinksReversesAndPreservesOtherSelections(t *testing.T) {
 }
 func TestDragStartingSelectedDeselectsOnlyItsRange(t *testing.T) {
 	m := testModel(t)
+	m.mode = "Unused" // This gesture needs a contiguous range of selectable rows.
 	rows := m.visible()
 	for n := 0; n < 9; n++ {
 		m.selected[rows[n].Key] = true
@@ -117,6 +118,7 @@ func TestRangeUsesSortedFilteredView(t *testing.T) {
 }
 func TestSelectedViewDoesNotCollapseUnderDrag(t *testing.T) {
 	m := testModel(t)
+	m.mode = "Unused" // This gesture needs a contiguous range of selectable rows.
 	rows := m.visible()
 	for n := 0; n < 9; n++ {
 		m.selected[rows[n].Key] = true

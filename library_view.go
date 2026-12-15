@@ -128,6 +128,9 @@ func (m model) removalBar(c *canvas) {
 		info = "Check a box to select an image."
 	}
 	left := [3]string{"", " " + paint(info, fgMuted, bgBase, false), ""}
+	if m.headerField != "" {
+		left[0] = " " + paint("h/l column · Enter sort · j/Esc back", fgBlue, bgBase, true)
+	}
 	if selected > 0 {
 		summary := fmt.Sprintf("%d selected", selected)
 		if hidden > 0 {

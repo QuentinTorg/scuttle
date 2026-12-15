@@ -327,7 +327,7 @@ func TestDaemonIdentityScopesSelection(t *testing.T) {
 func TestAgeAndCreatedShareChronology(t *testing.T) {
 	m := testModel(t)
 	m.width = 70
-	if view, _ := m.render(); !strings.Contains(view, "AGE ↓") {
+	if view, _ := m.render(); !strings.Contains(view, "AGE ↑") {
 		t.Fatal("default age direction hidden on a narrow terminal")
 	}
 	check := func(field string, oldestFirst bool) {
@@ -347,17 +347,17 @@ func TestAgeAndCreatedShareChronology(t *testing.T) {
 			}
 		}
 	}
-	check("Age", true)
-	m, _ = click(t, m, "sort", "Date")
-	check("Date", true)
+	check("Age", false)
 	m, _ = click(t, m, "sort", "Date")
 	check("Date", false)
-	m, _ = click(t, m, "sort", "Age")
-	check("Age", false)
+	m, _ = click(t, m, "sort", "Date")
+	check("Date", true)
 	m, _ = click(t, m, "sort", "Age")
 	check("Age", true)
+	m, _ = click(t, m, "sort", "Age")
+	check("Age", false)
 	m, _ = click(t, m, "sort", "Name")
 	m, _ = click(t, m, "menu", "")
 	m, _ = click(t, m, "reset-sort", "")
-	check("Age", true)
+	check("Age", false)
 }

@@ -87,3 +87,24 @@ func columnWidth(cols []column) int {
 	}
 	return total
 }
+
+// Keep the focused heading in view even after a column is widened past the viewport.
+func (m *model) moveHeader(step int) {
+	cols := m.tableColumns()
+	index := 0
+	for i, col := range cols {
+		if col.Field == m.headerField {
+			index = i
+			break
+		}
+	}
+	index = max(0, min(index+step, len(cols)-1))
+	m.headerField = cols[index].Field
+	start := 0
+	for _, col := range cols[:index] {
+		start += col.Width + 1
+	}
+	width := max(1, m.width-8)
+	end := start + min(cols[index].Width, width)
+	m.left = min(start, max(m.left, end-width))
+}
