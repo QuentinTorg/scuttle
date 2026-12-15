@@ -56,7 +56,7 @@ session when changing targets. TLS settings such as `DOCKER_TLS_VERIFY` and
 
 | To | In Scuttle |
 | --- | --- |
-| Sort and resize | Click a column header to sort, click again to reverse. Sort by date then name to keep dates ordered within each name. Drag a divider to resize. **Menu → Fit columns** restores the default. |
+| Sort and resize | Images start newest first. **Created** and **Age** use the same timestamp. Switching between them keeps the order. Click the active header again to reverse it. Click **Name** to group images while preserving the previous order within each name. **Menu → Reset sort** restores newest first. Drag a divider to resize. **Menu → Fit columns** restores the default. |
 | Find images | Use **Search** for text or **Filters** for name, tag, ID, age, date, size, or status. Remove a filter with its `x`. **Filters → Selected** shows checked tags even when other filters hide them. |
 | Select a range | Drag from a checkbox, or check the first box and Shift-click or Ctrl-click the last. If your terminal intercepts modifiers, use **Select range** and click the last box. Starting a drag on a checked box deselects the range. Protected rows are skipped. |
 | Inspect one image | Double-click the row to see aliases, digests, and container references. **Remove this image** reviews all its tags and preserves other table selections. |
@@ -73,6 +73,7 @@ Filters on different columns combine. Multiple statuses match any selected statu
 | Key | Action in the table |
 | --- | --- |
 | `j` / `k` or ↓ / ↑ | Move down or up |
+| `k` or ↑ on the first row | Focus the active sort header. Move with `h` / `l` or ← / →, press Enter to sort or reverse, and return with `j`, ↓, or Esc. |
 | `gg` / `G` | Jump to the first or last row in the current view |
 | Enter or Space | Toggle the focused checkbox |
 | Shift+Enter or `V` | Select from the last toggled checkbox through the focused row, skipping protected images |

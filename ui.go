@@ -66,6 +66,7 @@ type model struct {
 	sorts                           []sortKey
 	busy                            bool
 	pendingG                        bool
+	headerField                     string
 	loadContext                     context.Context
 	cancelLoad                      context.CancelFunc
 	loadDone                        chan struct{}
@@ -83,7 +84,7 @@ type model struct {
 func newModel(b Backend, demo bool) model {
 	ctx, cancel := context.WithCancel(context.Background())
 	return model{loadContext: ctx, cancelLoad: cancel, loadDone: make(chan struct{}), backend: b, protection: newProtectionStore(""), selected: map[string]bool{}, width: 120, height: 30,
-		mode: "All", sorts: []sortKey{{"Name", false}, {"Date", false}}, busy: true, status: "Reading Docker metadata... (q to quit)", hoverX: -1, hoverY: -1, demo: demo}
+		mode: "All", sorts: defaultSort(), busy: true, status: "Reading Docker metadata... (q to quit)", hoverX: -1, hoverY: -1, demo: demo}
 }
 func (m model) Init() tea.Cmd {
 	// Request distinct Shift+Enter reporting inside the alternate screen.
@@ -169,6 +170,14 @@ func (m *model) revealFocus() {
 	}
 	m.clamp()
 }
+func defaultSort() []sortKey {
+	return []sortKey{{Field: "Age"}}
+}
+
+func isTimeSort(field string) bool {
+	return field == "Age" || field == "Date"
+}
+
 func compareRow(a, b Row, field string) int {
 	cmp := func(a, b int64) int {
 		if a < b {
@@ -185,9 +194,9 @@ func compareRow(a, b Row, field string) int {
 	case "Tag":
 		return strings.Compare(a.Tag, b.Tag)
 	case "Date":
-		return cmp(a.Image.Created.UnixNano(), b.Image.Created.UnixNano())
+		return a.Image.Created.Compare(b.Image.Created)
 	case "Age":
-		return cmp(b.Image.Created.UnixNano(), a.Image.Created.UnixNano())
+		return b.Image.Created.Compare(a.Image.Created)
 	case "Size":
 		return cmp(a.Image.Size, b.Image.Size)
 	case "Used":
@@ -214,13 +223,21 @@ func applySort(rows []Row, keys []sortKey) {
 	})
 }
 func (m *model) sortBy(field string) {
-	desc := false
-	if len(m.sorts) > 0 && m.sorts[0].Field == field {
-		desc = !m.sorts[0].Desc
-	}
-	keys := []sortKey{{field, desc}}
-	for _, k := range m.sorts {
-		if k.Field != field {
+	// Created and Age describe one timestamp in opposite directions. Switching
+	// labels preserves chronology, while a second click on the same label flips it.
+	primary := sortKey{Field: field, Desc: field == "Date"}
+	keys := []sortKey{primary}
+	for i, k := range m.sorts {
+		switch {
+		case k.Field == field:
+			if i == 0 {
+				keys[0].Desc = !k.Desc
+			} else if isTimeSort(field) {
+				keys[0].Desc = k.Desc
+			}
+		case isTimeSort(field) && isTimeSort(k.Field):
+			keys[0].Desc = !k.Desc
+		default:
 			keys = append(keys, k)
 		}
 	}
@@ -419,6 +436,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = max(1, v.Width)
 		m.height = max(1, v.Height)
 		m.left = min(m.left, m.maxHorizontal())
+		if m.headerField != "" {
+			m.moveHeader(0)
+		}
 		m.clamp()
 	case loadedMsg:
 		m.choosingRangeEnd = false
@@ -504,6 +524,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.MouseMsg:
 		if v.Action == tea.MouseActionPress {
+			m.headerField = ""
 			m.pendingG = false
 		}
 		m.hoverX, m.hoverY = v.X, v.Y
@@ -679,6 +700,27 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if m.headerField != "" {
+			switch key {
+			case "left", "h":
+				m.moveHeader(-1)
+				return m, nil
+			case "right", "l":
+				m.moveHeader(1)
+				return m, nil
+			case "enter":
+				return m.action("sort", m.headerField)
+			case "down", "j", "esc", "gg":
+				m.headerField = ""
+				m.revealFocus()
+				return m, nil
+			case "up", "k", " ", "V", "alt+enter", "i":
+				// Row actions require leaving the header first.
+				return m, nil
+			default:
+				m.headerField = ""
+			}
+		}
 		switch key {
 		case "q":
 			return m.quit()
@@ -691,6 +733,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.focus = max(0, len(m.visible())-1)
 			m.revealFocus()
 		case "up", "k":
+			if m.focus == 0 && m.top == 0 && m.fitsTable() {
+				m.choosingRangeEnd = false
+				m.headerField = m.sorts[0].Field
+				m.moveHeader(0)
+				return m, nil
+			}
 			m.focus--
 			m.revealFocus()
 		case "down", "j":
@@ -876,7 +924,7 @@ func (m model) action(action, value string) (tea.Model, tea.Cmd) {
 	case "sort":
 		m.sortBy(value)
 	case "reset-sort":
-		m.sorts = []sortKey{{"Name", false}, {"Date", false}}
+		m.sorts = defaultSort()
 		applySort(m.rows, m.sorts)
 		m.top = 0
 		m.focus = 0

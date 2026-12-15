@@ -246,7 +246,12 @@ func (m model) gridLine(cols []column, values []string, colors []string, bg stri
 			if last {
 				width--
 			}
-			line.WriteString(paint(pad(ellipsis(" "+values[n], width), width), fg, bgHeader, true))
+			label, headerBG := " "+values[n], bgHeader
+			if m.headerField == col.Field {
+				label = ">" + values[n]
+				fg, headerBG = bgBase, fgBlue
+			}
+			line.WriteString(paint(pad(ellipsis(label, width), width), fg, headerBG, true))
 			if last {
 				line.WriteString(m.resizeMarker(n, x+col.Width-1, y))
 			}
@@ -375,7 +380,7 @@ func (m model) renderTable(c *canvas, bodyHeight int) {
 			continue
 		}
 		r := rows[index]
-		focused := m.focus == index || m.hoverY == y
+		focused := m.headerField == "" && (m.focus == index || m.hoverY == y)
 		if focused {
 			bg = bgFocus
 		}

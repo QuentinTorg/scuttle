@@ -89,3 +89,45 @@ func TestQuitCancelsLoadingOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestHeaderKeyboardSort(t *testing.T) {
+	m := testModel(t)
+	press := func(key tea.KeyMsg) {
+		next, _ := m.Update(key)
+		m = next.(model)
+	}
+	letter := func(r rune) { press(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}) }
+	first := m.visible()[0].Key
+	press(tea.KeyMsg{Type: tea.KeyEnter})
+	letter('k')
+	if m.headerField != "Age" {
+		t.Fatal("expected focus on the current sort column")
+	}
+	letter('h')
+	press(tea.KeyMsg{Type: tea.KeyRight})
+	letter('l')
+	if m.headerField != "Size" || m.sorts[0].Field != "Age" {
+		t.Fatal("moving header focus should not sort")
+	}
+	press(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.sorts[0] != (sortKey{Field: "Size"}) || !m.selected[first] || len(m.selected) != 1 {
+		t.Fatal("sorting changed selection or used the wrong column")
+	}
+	press(tea.KeyMsg{Type: tea.KeyEnter})
+	if !m.sorts[0].Desc {
+		t.Fatal("second Enter should reverse the sort")
+	}
+	letter('j')
+	if m.headerField != "" || m.focus != 0 {
+		t.Fatal("j should return to the first row")
+	}
+	m.columnWidths = []int{160, 25, 12, 7, 10, 13, 14}
+	press(tea.KeyMsg{Type: tea.KeyUp})
+	if m.headerField != "Size" || m.left == 0 {
+		t.Fatal("keyboard focus did not reveal the offscreen sort header")
+	}
+	press(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.headerField != "" || len(m.selected) != 1 {
+		t.Fatal("Esc should leave the header without changing selection")
+	}
+}

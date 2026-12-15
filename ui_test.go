@@ -220,6 +220,7 @@ func TestAgeAndRepeatedSortDirection(t *testing.T) {
 	}
 	m := testModel(t)
 	m.sortBy("Name")
+	m.sortBy("Name")
 	if !m.sorts[0].Desc {
 		t.Fatal("header did not toggle descending")
 	}
@@ -321,4 +322,42 @@ func TestDaemonIdentityScopesSelection(t *testing.T) {
 	if len(m.selected) != 0 {
 		t.Fatal("selection leaked across Docker daemons")
 	}
+}
+
+func TestAgeAndCreatedShareChronology(t *testing.T) {
+	m := testModel(t)
+	m.width = 70
+	if view, _ := m.render(); !strings.Contains(view, "AGE ↑") {
+		t.Fatal("default age direction hidden on a narrow terminal")
+	}
+	check := func(field string, oldestFirst bool) {
+		t.Helper()
+		if m.sorts[0].Field != field {
+			t.Fatalf("expected %s as primary sort, got %v", field, m.sorts)
+		}
+		for _, key := range m.sorts[1:] {
+			if isTimeSort(key.Field) {
+				t.Fatalf("duplicate time sort: %v", m.sorts)
+			}
+		}
+		for i := 1; i < len(m.rows); i++ {
+			order := m.rows[i-1].Image.Created.Compare(m.rows[i].Image.Created)
+			if oldestFirst && order > 0 || !oldestFirst && order < 0 {
+				t.Fatalf("rows %d and %d out of order with %v", i-1, i, m.sorts)
+			}
+		}
+	}
+	check("Age", false)
+	m, _ = click(t, m, "sort", "Date")
+	check("Date", false)
+	m, _ = click(t, m, "sort", "Date")
+	check("Date", true)
+	m, _ = click(t, m, "sort", "Age")
+	check("Age", true)
+	m, _ = click(t, m, "sort", "Age")
+	check("Age", false)
+	m, _ = click(t, m, "sort", "Name")
+	m, _ = click(t, m, "menu", "")
+	m, _ = click(t, m, "reset-sort", "")
+	check("Age", false)
 }
