@@ -195,3 +195,55 @@ func TestResultsUpdateTableBeforeRefreshCompletes(t *testing.T) {
 		t.Fatal("fresh inventory did not reconcile with the table after closing results")
 	}
 }
+
+type partialBackend struct {
+	*demoBackend
+	calls []context.Context
+}
+
+func (b *partialBackend) Remove(ctx context.Context, s Snapshot, rs []Removal) []Result {
+	b.calls = append(b.calls, ctx)
+	if len(b.calls) == 1 {
+		return []Result{{Detail: "Docker conflict"}}
+	}
+	return b.demoBackend.Remove(ctx, s, rs)
+}
+
+func TestBatchProgressAndScopedRetry(t *testing.T) {
+	m := testModel(t)
+	b := &partialBackend{demoBackend: m.backend.(*demoBackend)}
+	m.backend = b
+	m.toggleRow(0)
+	m.toggleRow(1)
+	targets := m.removals()
+	m, _ = click(t, m, "review", "")
+	m, cmd := click(t, m, "confirm", "")
+	next, second := m.Update(cmd())
+	m = next.(model)
+	if second == nil || len(b.calls) != 1 || !strings.Contains(m.View(), "Removing 2 of 2") {
+		t.Fatal("batch did not report progress after first failure")
+	}
+	next, refresh := m.Update(second())
+	m = next.(model)
+	if len(b.calls) != 2 || b.calls[0] == b.calls[1] || !m.results[1].OK || len(m.retryTargets()) != 0 {
+		t.Fatal("second removal did not run separately, or retry enabled before refresh")
+	}
+	for _, ctx := range b.calls {
+		if _, ok := ctx.Deadline(); !ok {
+			t.Fatal("missing per-image deadline")
+		}
+	}
+	next, _ = m.Update(refresh())
+	m = next.(model)
+	m.selected[m.rows[len(m.rows)-1].Key] = true
+	m, cmd = click(t, m, "retry", "")
+	retry := m.reviewRemovals()
+	if cmd != nil || m.panel != "confirm" || len(retry) != 1 || retry[0].ID != targets[0].ID || len(retry[0].Refs) != 1 || retry[0].Refs[0] != targets[0].Refs[0] {
+		t.Fatalf("incorrect retry review: %+v", retry)
+	}
+	m, cmd = click(t, m, "confirm", "")
+	next, _ = m.Update(cmd())
+	if len(b.calls) != 3 || !next.(model).results[0].OK {
+		t.Fatal("retry failed")
+	}
+}

@@ -6,13 +6,14 @@ import "slices"
 // borrow or temporarily replace table selection to implement single-image rm.
 // Retaining the reviewed snapshot also makes concurrent retags fail fresh checks.
 type imageReview struct {
-	removal  Removal
+	removals []Removal
+	retry    bool
 	snapshot Snapshot
 }
 
 func (m model) reviewRemovals() []Removal {
 	if m.imageReview != nil {
-		return []Removal{m.imageReview.removal}
+		return m.imageReview.removals
 	}
 	return m.removals()
 }
@@ -40,7 +41,7 @@ func (m *model) reviewFocusedImage() {
 	if len(refs) == 0 {
 		refs = []string{image.ID}
 	}
-	m.imageReview = &imageReview{removal: Removal{ID: image.ID, Refs: refs}, snapshot: m.snapshot}
+	m.imageReview = &imageReview{removals: []Removal{{ID: image.ID, Refs: refs}}, snapshot: m.snapshot}
 	m.reviewTab = ""
 	m.panel = "confirm"
 	m.panelOffset = 0
@@ -73,4 +74,38 @@ func remainingImages(images []Image, removed []Removal) []Image {
 		remaining = append(remaining, image)
 	}
 	return remaining
+}
+
+// A retry is a new review of surviving ID/reference pairs only. Never pick up
+// a moved tag, a newly added alias, or an unrelated checkbox from the table.
+func (m model) retryTargets() []Removal {
+	if m.panel != "results" || m.busy || m.status != "" || m.snapshot.Builds > 0 || m.snapshot.Daemon != m.lastSnapshot.Daemon {
+		return nil
+	}
+	eligible := make(map[string]map[string]bool)
+	for _, row := range m.rows {
+		if m.blocked(row) {
+			continue
+		}
+		if eligible[row.Image.ID] == nil {
+			eligible[row.Image.ID] = make(map[string]bool)
+		}
+		eligible[row.Image.ID][row.Ref] = true
+	}
+	var targets []Removal
+	for i, previous := range m.lastRemovals {
+		if i < len(m.results) && m.results[i].OK {
+			continue
+		}
+		target := Removal{ID: previous.ID}
+		for _, ref := range previous.Refs {
+			if eligible[previous.ID][ref] {
+				target.Refs = append(target.Refs, ref)
+			}
+		}
+		if len(target.Refs) > 0 {
+			targets = append(targets, target)
+		}
+	}
+	return targets
 }

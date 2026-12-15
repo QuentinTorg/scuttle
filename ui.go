@@ -421,12 +421,30 @@ func (m *model) selectVisible() {
 	}
 	m.clamp()
 }
-func (m model) removalCommand() tea.Cmd {
-	b, s, rs, p := m.backend, m.reviewSnapshot(), m.reviewRemovals(), m.protection
+
+// Run one reviewed image at a time so slow requests cannot consume the
+// timeout for the rest of the batch. The UI stays responsive between results.
+type removalProgress struct{ batch removedMsg }
+
+func (m model) removalCommand(batch removedMsg) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
-		return removedMsg{Results: removeWithProtection(ctx, b, p, s, rs), Removals: rs, Snapshot: s}
+		i := len(batch.Results)
+		target := batch.Removals[i]
+		results := removeWithProtection(ctx, m.backend, m.protection, batch.Snapshot, []Removal{target})
+		result := Result{Label: shortID(target.ID), Detail: "No result returned."}
+		if len(results) == 1 {
+			result = results[0]
+		}
+		if !result.OK && ctx.Err() == context.DeadlineExceeded {
+			result.Detail = "Timed out after 5 minutes. Check the refreshed inventory before retrying."
+		}
+		batch.Results = append(batch.Results, result)
+		if len(batch.Results) < len(batch.Removals) {
+			return removalProgress{batch}
+		}
+		return batch
 	}
 }
 
@@ -511,6 +529,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.clamp()
+	case removalProgress:
+		m.results = v.batch.Results
+		return m, m.removalCommand(v.batch)
 	case removedMsg:
 		m.lastRemovals = v.Removals
 		m.lastSnapshot = v.Snapshot
@@ -990,11 +1011,17 @@ func (m model) action(action, value string) (tea.Model, tea.Cmd) {
 			m.reviewTab = value
 			m.panelOffset = 0
 		}
+	case "retry":
+		if pending := m.retryTargets(); len(pending) > 0 {
+			m.imageReview = &imageReview{removals: pending, snapshot: m.snapshot, retry: true}
+			m.panel, m.reviewTab, m.panelOffset = "confirm", "", 0
+		}
 	case "confirm":
 		if m.panel == "confirm" && len(m.reviewRemovals()) > 0 && m.snapshot.Builds == 0 {
 			m.busy = true
 			m.status = "Removing reviewed references…"
-			return m, m.removalCommand()
+			m.results = nil
+			return m, m.removalCommand(removedMsg{Snapshot: m.reviewSnapshot(), Removals: m.reviewRemovals()})
 		}
 	case "close":
 		if m.busy && m.panel == "confirm" {

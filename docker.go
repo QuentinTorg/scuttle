@@ -110,6 +110,9 @@ type Docker struct{ run commandRunner }
 func runDocker(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	out, err := cmd.CombinedOutput()
+	if err != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("docker %s: %w", strings.Join(args[:min(3, len(args))], " "), ctx.Err())
+	}
 	if err != nil {
 		return nil, fmt.Errorf("docker %s: %w: %s", strings.Join(args[:min(3, len(args))], " "), err, strings.TrimSpace(string(out)))
 	}
@@ -160,11 +163,15 @@ func (d Docker) inspectImages(ctx context.Context) ([]Image, error) {
 			seen[id] = true
 		}
 	}
+	return d.inspectImageIDs(ctx, unique)
+}
+
+func (d Docker) inspectImageIDs(ctx context.Context, ids []string) ([]Image, error) {
 	var images []Image
 	// Batch metadata reads to support large daemons without hitting argv limits.
-	for start := 0; start < len(unique); start += 100 {
+	for start := 0; start < len(ids); start += 100 {
 		args := []string{"image", "inspect", "--format", `{"Id":{{json .Id}},"RepoTags":{{json .RepoTags}},"RepoDigests":{{json .RepoDigests}},"Created":{{json .Created}},"Size":{{.Size}}}`}
-		out, err = d.run(ctx, append(args, unique[start:min(start+100, len(unique))]...)...)
+		out, err := d.run(ctx, append(args, ids[start:min(start+100, len(ids))]...)...)
 		if err != nil {
 			return nil, err
 		}
@@ -217,17 +224,29 @@ func (d Docker) buildStatus(ctx context.Context) (int, string) {
 	return n, ""
 }
 func (d Docker) Load(ctx context.Context) (Snapshot, error) {
+	return d.loadInventory(ctx, "")
+}
+
+// Revalidate only the reviewed image during removal. Container references,
+// daemon identity and builder status are live checks for every image.
+func (d Docker) loadInventory(ctx context.Context, target string) (Snapshot, error) {
 	s := Snapshot{At: time.Now()}
 	var err error
 	s.Context, s.Daemon, err = d.identity(ctx)
 	if err != nil {
 		return s, err
 	}
-	s.Images, err = d.inspectImages(ctx)
+	if target == "" {
+		s.Images, err = d.inspectImages(ctx)
+	} else {
+		s.Images, err = d.inspectImageIDs(ctx, []string{target})
+	}
 	if err != nil {
 		return s, err
 	}
-	s.ImageWarning = d.classifyImages(ctx, s.Images)
+	if target == "" || len(s.Images) != 1 || len(s.Images[0].Tags) == 0 {
+		s.ImageWarning = d.classifyImages(ctx, s.Images)
+	}
 	s.Containers, err = d.inspectContainers(ctx)
 	if err != nil {
 		return s, err
@@ -253,13 +272,14 @@ func imageMap(images []Image) map[string]Image {
 func (d Docker) Remove(ctx context.Context, original Snapshot, selected []Removal) []Result {
 	var results []Result
 	before := imageMap(original.Images)
+images:
 	for _, r := range selected {
 		label := shortID(r.ID)
 		fail := func(s string) { results = append(results, Result{label, s, false}) }
 		// Re-read identity, every alias, and stopped containers immediately before
 		// each mutation. Docker has no atomic conditional-delete endpoint; never
 		// use force to bypass a conflict that appeared after this check.
-		fresh, err := d.Load(ctx)
+		fresh, err := d.loadInventory(ctx, r.ID)
 		if err != nil {
 			fail("Skipped: " + err.Error())
 			continue
@@ -326,7 +346,11 @@ func (d Docker) Remove(ctx context.Context, original Snapshot, selected []Remova
 		if len(i.Tags) > 0 {
 			for _, ref := range r.Refs {
 				out, e := d.run(ctx, "image", "inspect", "--format", "{{.Id}}", ref)
-				if e != nil || strings.TrimSpace(string(out)) != r.ID {
+				if e != nil {
+					fail("Skipped: " + e.Error())
+					continue images
+				}
+				if strings.TrimSpace(string(out)) != r.ID {
 					valid = false
 					break
 				}
