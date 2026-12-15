@@ -89,6 +89,9 @@ func newModel(b Backend, demo bool) model {
 func (m model) Init() tea.Cmd {
 	// Request distinct Shift+Enter reporting inside the alternate screen.
 	fmt.Print(ansi.PushKittyKeyboard(ansi.KittyDisambiguateEscapeCodes))
+	// XTSHIFTESCAPE asks supporting terminals to forward Shift+mouse events
+	// instead of reserving the gesture for native text selection.
+	fmt.Print("\x1b[>1s")
 	return m.loadCommand()
 }
 
