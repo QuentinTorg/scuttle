@@ -47,7 +47,7 @@ func TestCompactLibraryMouseActions(t *testing.T) {
 	}
 }
 
-func TestRefreshFailureAndBuildBlockRemainVisible(t *testing.T) {
+func TestRefreshFailureAndBuildWarningRemainVisible(t *testing.T) {
 	m := testModel(t)
 	m.demo = false
 	m.snapshot.Context = "host: ssh://build-host"
@@ -56,14 +56,14 @@ func TestRefreshFailureAndBuildBlockRemainVisible(t *testing.T) {
 	next, _ := m.Update(loadedMsg{Err: errors.New("example connection failure")})
 	m = next.(model)
 	view := m.View()
-	for _, state := range []string{"example connection failure", "Removal paused", "ssh://build-host"} {
+	for _, state := range []string{"example connection failure", "Build active", "ssh://build-host"} {
 		if !strings.Contains(view, state) {
 			t.Fatalf("missing state %q", state)
 		}
 	}
 	m, cmd := click(t, m, "review", "")
-	if m.panel == "confirm" || cmd != nil {
-		t.Fatal("active build allowed review")
+	if m.panel != "confirm" || cmd != nil || !strings.Contains(m.View(), "Build active") {
+		t.Fatal("expected review with build warning")
 	}
 }
 
@@ -101,7 +101,7 @@ func TestRemovalButtonStaysAnchoredAndReviewsFromItsEntireFace(t *testing.T) {
 				}
 				for _, x := range []int{r.X, r.X + r.W - 1} {
 					next, cmd := m.Update(tea.MouseMsg{X: x, Y: r.Y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-					if (next.(model).panel == "confirm") != (state == "selected") || cmd != nil {
+					if (next.(model).panel == "confirm") != (state == "selected" || state == "building") || cmd != nil {
 						t.Fatalf("%s: unexpected action at %d,%d", state, x, r.Y)
 					}
 				}

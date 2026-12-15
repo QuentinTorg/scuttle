@@ -999,10 +999,6 @@ func (m model) action(action, value string) (tea.Model, tea.Cmd) {
 			m.status = "Select at least one image/tag first."
 			break
 		}
-		if m.snapshot.Builds > 0 {
-			m.status = "Removal blocked: an active configured-builder build is listed."
-			break
-		}
 		m.reviewTab = ""
 		m.panel = "confirm"
 		m.panelOffset = 0
@@ -1017,7 +1013,7 @@ func (m model) action(action, value string) (tea.Model, tea.Cmd) {
 			m.panel, m.reviewTab, m.panelOffset = "confirm", "", 0
 		}
 	case "confirm":
-		if m.panel == "confirm" && len(m.reviewRemovals()) > 0 && m.snapshot.Builds == 0 {
+		if m.panel == "confirm" && len(m.reviewRemovals()) > 0 {
 			m.busy = true
 			m.status = "Removing reviewed references…"
 			m.results = nil

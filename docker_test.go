@@ -104,6 +104,7 @@ func TestRemovalRevalidationAndExactTargets(t *testing.T) {
 	for _, scenario := range []string{"one alias", "all aliases", "stopped container", "new alias", "daemon changed", "active build", "missing selected ref", "build status lost", "untagged", "intermediate"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := fixtureDocker()
+			f.active = scenario == "active build"
 			d := Docker{f.run}
 			original, err := d.Load(context.Background())
 			if err != nil {
@@ -125,11 +126,15 @@ func TestRemovalRevalidationAndExactTargets(t *testing.T) {
 			case "daemon changed":
 				f.daemon = "another-daemon"
 			case "active build":
-				f.active = true
+				if original.Builds != 1 {
+					t.Fatal("missing build warning")
+				}
+				wantMutation = true
 			case "missing selected ref":
 				r.Refs = []string{"unselected:tag"}
 			case "build status lost":
 				f.unknownBuilds = true
+				wantMutation = true
 			case "untagged":
 				f.images[0].Tags = nil
 				original.Images[0].Tags = nil
@@ -218,6 +223,9 @@ func TestTaggedRemovalInspectsOnlyReviewedImage(t *testing.T) {
 	f := fixtureDocker()
 	target := f.images[0]
 	d := Docker{run: func(ctx context.Context, args ...string) ([]byte, error) {
+		if args[0] == "buildx" {
+			t.Fatal("unexpected per-image build check")
+		}
 		if args[0] == "image" && args[1] == "ls" {
 			t.Fatal("tagged removal listed the entire image inventory")
 		}

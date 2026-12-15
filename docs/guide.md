@@ -109,9 +109,10 @@ list before confirming. Scuttle never retries automatically.
   each image. A changed target or reference is skipped. Avoid retagging
   images during cleanup because Docker’s check and removal are separate operations.
 - Known build intermediates are hidden by default. **Filters → Show build
-  intermediates** reveals them for inspection. A running build reported by
-  the configured builder blocks removal. If build status is unavailable, Scuttle
-  shows a warning. Other builders and external consumers may be invisible.
+  intermediates** reveals them for inspection. Scuttle checks the configured builder
+  on refresh and warns about active builds or unavailable status. You can still
+  remove images. A build may need a tag later, so check the selection carefully.
+  Other builders and external consumers may be invisible.
 - An untagged image can still be useful to a future build. Docker’s image list
   does not expose every BuildKit or `COPY --from` dependency. Scuttle removes
   reviewed references with `docker image rm --no-prune`, without force.
