@@ -86,7 +86,10 @@ then press Shift+Enter. Use uppercase `V` if your terminal sends the same
 keystroke for Enter and Shift+Enter. In a removal review, Enter confirms
 removal. Esc cancels the review. Once removal starts, wait for the results.
 
-Mouse use requires a terminal or multiplexer that forwards mouse events.
+Scuttle asks the terminal to forward Shift-click while it runs. Some terminals
+and multiplexers reserve Shift for text selection even when Shift+Enter works.
+If Shift-click highlights text or does nothing, try Ctrl-click on the last
+checkbox, or click **Select range** and then the last checkbox.
 The table needs at least 70 columns and 22 rows. For limited SSH terminals,
 try `--color=basic` (16 colors) or `--color=never` (monochrome).
 `--color=auto` honors terminal preferences, including `NO_COLOR`.
