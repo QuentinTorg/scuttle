@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type sortKey struct {
@@ -64,6 +65,10 @@ type model struct {
 	dragSerial                      uint64
 	sorts                           []sortKey
 	busy                            bool
+	pendingG                        bool
+	loadContext                     context.Context
+	cancelLoad                      context.CancelFunc
+	loadDone                        chan struct{}
 	status                          string
 	panel                           string
 	panelOffset                     int
@@ -76,18 +81,25 @@ type model struct {
 }
 
 func newModel(b Backend, demo bool) model {
-	return model{backend: b, protection: newProtectionStore(""), selected: map[string]bool{}, width: 120, height: 30,
-		mode: "All", sorts: []sortKey{{"Name", false}, {"Date", false}}, busy: true, status: "Reading Docker metadata...", hoverX: -1, hoverY: -1, demo: demo}
+	ctx, cancel := context.WithCancel(context.Background())
+	return model{loadContext: ctx, cancelLoad: cancel, loadDone: make(chan struct{}), backend: b, protection: newProtectionStore(""), selected: map[string]bool{}, width: 120, height: 30,
+		mode: "All", sorts: []sortKey{{"Name", false}, {"Date", false}}, busy: true, status: "Reading Docker metadata... (q to quit)", hoverX: -1, hoverY: -1, demo: demo}
 }
-func (m model) Init() tea.Cmd { return loadCommand(m.backend, m.protection) }
-func loadCommand(b Backend, p *protectionStore) tea.Cmd {
+func (m model) Init() tea.Cmd {
+	// Request distinct Shift+Enter reporting inside the alternate screen.
+	fmt.Print(ansi.PushKittyKeyboard(ansi.KittyDisambiguateEscapeCodes))
+	return m.loadCommand()
+}
+
+func (m model) loadCommand() tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer close(m.loadDone)
+		ctx, cancel := context.WithTimeout(m.loadContext, 60*time.Second)
 		defer cancel()
-		if err := p.refresh(); err != nil {
+		if err := m.protection.refresh(); err != nil {
 			return loadedMsg{Err: fmt.Errorf("cannot load protection: %w", err)}
 		}
-		s, err := b.Load(ctx)
+		s, err := m.backend.Load(ctx)
 		return loadedMsg{s, err}
 	}
 }
@@ -483,13 +495,17 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.panelOffset = 0
 		m.busy = true
 		m.status = "Refreshing after removal..."
-		return m, loadCommand(m.backend, m.protection)
+		m.loadDone = make(chan struct{})
+		return m, m.loadCommand()
 	case dragScrollMsg:
 		if m.drag != nil && m.drag.token == v.token {
 			m.moveDrag(true)
 			return m, dragTick(v.token)
 		}
 	case tea.MouseMsg:
+		if v.Action == tea.MouseActionPress {
+			m.pendingG = false
+		}
 		m.hoverX, m.hoverY = v.X, v.Y
 		if m.rowClick.key != "" && (v.Action == tea.MouseActionRelease || v.Action == tea.MouseActionMotion && v.Button == tea.MouseButtonLeft) && !nearClick(m.rowClick, v.X, v.Y) {
 			m.rowClick = rowClick{}
@@ -588,28 +604,26 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case tea.KeyMsg:
+		key := v.String()
+		if m.pendingG && key == "g" {
+			key = "gg"
+		}
+		m.pendingG = false
 		m.rowClick = rowClick{}
 		m.resize = nil
 		m.finishDrag()
 		if m.choosingRangeEnd {
-			switch v.String() {
-			case "up", "k", "down", "j", "pgup", "pgdown":
+			switch key {
+			case "up", "k", "down", "j", "pgup", "pgdown", "g", "gg", "G":
 				// Allow navigation to an off-screen endpoint.
-			case " ":
-				m.beginDrag(m.focus, false)
-				m.finishDrag()
-				m.clamp()
-				return m, nil
+			case " ", "enter", "alt+enter", "V":
+				// Complete the pending range in the table handler.
 			default:
 				m.choosingRangeEnd = false
 			}
 		}
-		if v.String() == "ctrl+c" {
-			if m.busy {
-				m.status = "Operation in progress; wait for its result."
-				return m, nil
-			}
-			return m, tea.Quit
+		if key == "ctrl+c" {
+			return m.quit()
 		}
 		if m.panel == "filter" {
 			m.filterKey(v)
@@ -635,12 +649,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.panel != "" {
-			switch v.String() {
+			switch key {
 			case "tab", "shift+tab":
 				if m.isRemovalPanel() {
 					tabs := m.removalTabs()
 					step := 1
-					if v.String() == "shift+tab" {
+					if key == "shift+tab" {
 						step = len(tabs) - 1
 					}
 					for i, tab := range tabs {
@@ -665,11 +679,17 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		switch v.String() {
+		switch key {
 		case "q":
-			if !m.busy {
-				return m, tea.Quit
-			}
+			return m.quit()
+		case "g":
+			m.pendingG = true
+		case "gg":
+			m.focus = 0
+			m.revealFocus()
+		case "G":
+			m.focus = max(0, len(m.visible())-1)
+			m.revealFocus()
 		case "up", "k":
 			m.focus--
 			m.revealFocus()
@@ -686,8 +706,15 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.left = max(0, m.left-12)
 		case "right", "l":
 			m.left = min(m.maxHorizontal(), m.left+12)
-		case " ":
-			if !m.busy {
+		case " ", "enter", "alt+enter", "V":
+			if m.busy {
+				return m, nil
+			}
+			if m.choosingRangeEnd || key == "alt+enter" || key == "V" {
+				m.beginDrag(m.focus, true)
+				m.finishDrag()
+				m.clamp()
+			} else {
 				m.toggleRow(m.focus)
 			}
 		case "/":
@@ -696,11 +723,30 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.action("refresh", "")
 		case "d":
 			return m.action("review", "")
-		case "enter":
+		case "i":
 			return m.action("details", "")
 		}
 	}
 	return m, nil
+}
+
+func (m model) quit() (tea.Model, tea.Cmd) {
+	if m.busy && m.panel == "confirm" {
+		m.status = "Removal in progress. Wait for its result."
+		return m, nil
+	}
+	m.cancelLoad()
+	if !m.busy {
+		return m, tea.Quit
+	}
+	// Give CommandContext time to reap the Docker CLI before the TUI exits.
+	return m, func() tea.Msg {
+		select {
+		case <-m.loadDone:
+		case <-time.After(500 * time.Millisecond):
+		}
+		return tea.Quit()
+	}
 }
 
 func (m model) isRemovalPanel() bool { return m.panel == "confirm" || m.panel == "results" }
@@ -799,11 +845,12 @@ func (m model) action(action, value string) (tea.Model, tea.Cmd) {
 		m.top = 0
 		m.focus = 0
 	case "quit":
-		return m, tea.Quit
+		return m.quit()
 	case "refresh":
 		m.busy = true
-		m.status = "Reading Docker metadata..."
-		return m, loadCommand(m.backend, m.protection)
+		m.status = "Reading Docker metadata... (q to quit)"
+		m.loadDone = make(chan struct{})
+		return m, m.loadCommand()
 	case "filter":
 		m.filterEditing = true
 	case "clear-filter":
