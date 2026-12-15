@@ -1,0 +1,100 @@
+# Scuttle user guide
+
+## Install and share
+
+From the repository root, build a single executable with Go 1.22 or newer.
+These flags omit debug symbols to keep the distributed executable small.
+For a build you can step through in a debugger, use `go build -o scuttle .`.
+
+```sh
+CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o scuttle .
+./scuttle --version
+./scuttle --demo
+```
+
+On Linux, install for your account with the following commands.
+
+```sh
+mkdir -p ~/.local/bin
+install -m 0755 ./scuttle ~/.local/bin/scuttle
+```
+
+If `command -v scuttle` doesn’t find it, add `export PATH="$HOME/.local/bin:$PATH"`
+to your shell profile and open a new login shell. Older `docktidy` or `dimgs`
+symlinks can point to the same executable.
+
+To share a Linux x86-64 build, bundle the executable with its third-party
+notices. The recipient needs a matching OS and CPU. Go is only needed to build.
+
+```sh
+mkdir -p dist
+tar -czf dist/scuttle-0.1.0-linux-amd64.tar.gz scuttle THIRD-PARTY-NOTICES.txt
+```
+
+After receiving the archive, unpack it with `tar -xzf scuttle-0.1.0-linux-amd64.tar.gz`
+and run `./scuttle --demo`. For real images, the Docker CLI must have access to the target daemon.
+
+## Remote hosts
+
+Scuttle uses the same connection as the Docker CLI. If you already selected a
+context or exported your Docker settings, run `scuttle`. To pick an existing
+context for one session, run `DOCKER_CONTEXT=my-remote-context scuttle`.
+
+For a host reachable over SSH, run this on the workstation with SSH access.
+Use an account that can access Docker on the remote host. A configured
+`DOCKER_CONTEXT` takes precedence over `DOCKER_HOST`.
+
+```sh
+env -u DOCKER_CONTEXT DOCKER_HOST=ssh://user@docker-host scuttle
+```
+
+Check the host in the table header and removal review. Start a new Scuttle
+session when changing targets. TLS settings such as `DOCKER_TLS_VERIFY` and
+`DOCKER_CERT_PATH` are inherited. [Docker CLI settings](https://docs.docker.com/reference/cli/docker/#environment-variables) · [Docker over SSH and TLS](https://docs.docker.com/engine/security/protect-access/)
+
+## Using the table
+
+| To | In Scuttle |
+| --- | --- |
+| Sort and resize | Click a column header to sort, click again to reverse. Sort by date then name to keep dates ordered within each name. Drag a divider to resize. **Menu → Fit columns** restores the default. |
+| Find images | Use **Search** for text or **Filters** for name, tag, ID, age, date, size, or status. Remove a filter with its `x`. **Filters → Selected** shows checked tags even when other filters hide them. |
+| Select a range | Drag from a checkbox, or check the first box and Shift-click or Ctrl-click the last. If your terminal intercepts modifiers, use **Select range** and click the last box. Starting a drag on a checked box deselects the range. Protected rows are skipped. |
+| Inspect one image | Double-click the row to see aliases, digests, and container references. **Remove this image** reviews all its tags and preserves other table selections. |
+| Protect an image | In its details, check **Protect from removal**. Protection covers every tag of this image on this daemon until you clear it. [Protection preview](protection-preview.png) |
+| Remove your selection | Click **Remove selected**. Review the host and tag counts, or open **Exact references** for full IDs and tags. Confirm to proceed. **Docker output** shows command results. Enter closes the results. [Review preview](review-preview.png) |
+
+Text filters support substring, prefix, suffix, and exact matches. Age accepts
+`h`, `d`, `w`, `mo` (30 days), and `y` (365 days). Date ranges include both
+local calendar dates. Size accepts decimal and binary units such as GB and GiB.
+Filters on different columns combine. Multiple statuses match any selected status.
+
+For keyboard navigation, use the arrow keys or j/k, Space to select, Enter for
+details, / to search, r to refresh, d to review, and q to quit. Esc closes a
+panel. Mouse use requires a terminal or multiplexer that forwards mouse events.
+The table needs at least 70 columns and 22 rows. For limited SSH terminals,
+try `--color=basic` (16 colors) or `--color=never` (monochrome).
+`--color=auto` honors terminal preferences, including `NO_COLOR`.
+
+## What removal checks
+
+- Scuttle checks the daemon ID, current tags and digests, container references
+  (including stopped containers), and your saved protections before removing
+  each image. A changed target or reference is skipped. Avoid retagging
+  images during cleanup because Docker’s check and removal are separate operations.
+- Known build intermediates are hidden by default. **Filters → Show build
+  intermediates** reveals them for inspection. A running build reported by
+  the configured builder blocks removal. If build status is unavailable, Scuttle
+  shows a warning. Other builders and external consumers may be invisible.
+- An untagged image can still be useful to a future build. Docker’s image list
+  does not expose every BuildKit or `COPY --from` dependency. Scuttle removes
+  reviewed references with `docker image rm --no-prune`, without force.
+- Selected size counts each image ID once. Shared layers, cached layers, or
+  another tag can keep all of those bytes on disk.
+- Protection settings are stored on the workstation in the platform config
+  directory under `scuttle/protection.json`. Existing `docktidy/protection.json`
+  settings are reused. Demo mode uses sample images and simulated removals.
+
+## Development
+
+Run `go test ./...` and `go vet ./...` from the repository root. Tests use
+simulated Docker responses and demo data.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -322,81 +323,69 @@ func (m *model) extendDrag(index int) {
 	}
 	m.status = ""
 }
-func (m model) rowAt(x, y int) (int, bool) {
-	_, regions := m.render()
-	for _, r := range regions {
-		if (r.Action == "row" || r.Action == "toggle") && y == r.Y && x >= r.X && x < r.X+r.W {
-			var index int
-			if _, err := fmt.Sscanf(r.Value, "%d", &index); err == nil {
-				return index, true
-			}
-		}
-	}
-	return 0, false
-}
 func (m *model) moveDrag(autoScroll bool) {
 	if m.drag == nil {
 		return
 	}
 	_, regions := m.render()
-	firstY, lastY, first, last := -1, -1, 0, 0
-	for _, r := range regions {
-		if r.Action == "toggle" {
-			var index int
-			fmt.Sscanf(r.Value, "%d", &index)
-			if firstY < 0 || r.Y < firstY {
-				firstY, first = r.Y, index
-			}
-			if r.Y > lastY {
-				lastY, last = r.Y, index
-			}
+	var first, last, target *region
+	for i := range regions {
+		r := &regions[i]
+		// Row hitboxes span both the checkbox and body, in display order.
+		if r.Action != "row" {
+			continue
+		}
+		if first == nil {
+			first = r
+		}
+		last = r
+		if r.Y == m.hoverY && m.hoverX >= r.X && m.hoverX < r.X+r.W {
+			target = r
 		}
 	}
-	if firstY < 0 {
+	if first == nil {
 		return
 	}
-	if autoScroll && m.hoverY < firstY && m.top > 0 {
-		m.top--
-		m.moveDrag(false)
-		return
+	switch {
+	case m.hoverY < first.Y:
+		if autoScroll && m.top > 0 {
+			m.top--
+			m.moveDrag(false)
+			return
+		}
+		target = first
+	case m.hoverY > last.Y:
+		if autoScroll && m.top+m.pageSize() < len(m.drag.rows) {
+			m.top++
+			m.moveDrag(false)
+			return
+		}
+		target = last
 	}
-	if autoScroll && m.hoverY > lastY && m.top+m.pageSize() < len(m.drag.rows) {
-		m.top++
-		m.moveDrag(false)
-		return
-	}
-	if m.hoverY < firstY {
-		m.extendDrag(first)
-	} else if m.hoverY > lastY {
-		m.extendDrag(last)
-	} else if index, ok := m.rowAt(m.hoverX, m.hoverY); ok {
-		m.extendDrag(index)
+	if target != nil {
+		if index, err := strconv.Atoi(target.Value); err == nil {
+			m.extendDrag(index)
+		}
 	}
 }
 func (m *model) selectVisible() {
 	rows := m.visible()
-	all := true
-	count := 0
+	all := m.allSelectableChecked(rows)
+	anySelectable := false
 	for _, r := range rows {
-		if !m.blocked(r) {
-			count++
-			if !m.selected[r.Key] {
-				all = false
-			}
+		if m.blocked(r) {
+			continue
+		}
+		anySelectable = true
+		if all {
+			delete(m.selected, r.Key)
+		} else {
+			m.selected[r.Key] = true
 		}
 	}
-	if count == 0 {
+	if !anySelectable {
 		m.status = "No selectable rows in this view."
 		return
-	}
-	for _, r := range rows {
-		if !m.blocked(r) {
-			if all {
-				delete(m.selected, r.Key)
-			} else {
-				m.selected[r.Key] = true
-			}
-		}
 	}
 	m.clamp()
 }
