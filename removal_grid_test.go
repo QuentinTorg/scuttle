@@ -133,7 +133,7 @@ func TestResultsKeepReviewedSnapshotAndDockerMessages(t *testing.T) {
 	}
 }
 
-func TestRemovalIsTheOnlyPrimaryActionAndStatusIsInformational(t *testing.T) {
+func TestRemovalIsTheOnlyPrimaryActionAndStatusFollowsRowSelection(t *testing.T) {
 	m := testModel(t)
 	rows := m.visible()
 	m.toggleRow(0)
@@ -155,7 +155,7 @@ func TestRemovalIsTheOnlyPrimaryActionAndStatusIsInformational(t *testing.T) {
 	if strings.Contains(view, "Keep +") || strings.Contains(view, "KEEP -") || strings.Contains(view, "Unkeep") {
 		t.Fatal("obsolete Keep state remains")
 	}
-	// Clicking status now has the same non-selecting focus behavior as the row.
+	// Clicking status now has the same selection behavior as the row.
 	x := 6
 	for _, col := range m.tableColumns() {
 		if col.Field == "Used" {
@@ -172,8 +172,8 @@ func TestRemovalIsTheOnlyPrimaryActionAndStatusIsInformational(t *testing.T) {
 	}
 	next, _ := m.Update(tea.MouseMsg{X: x + 1, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	m = next.(model)
-	if len(m.selected) != 1 || !m.selected[rows[0].Key] || m.panel != "" {
-		t.Fatal("status cell changed selection instead of focusing")
+	if len(m.selected) != 0 || m.selected[rows[0].Key] || m.panel != "" {
+		t.Fatal("status cell did not toggle the row")
 	}
 	m.openColumnFilter("Used")
 	filter, _ := m.render()

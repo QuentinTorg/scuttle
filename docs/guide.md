@@ -58,8 +58,8 @@ session when changing targets. TLS settings such as `DOCKER_TLS_VERIFY` and
 | --- | --- |
 | Sort and resize | Images start newest first. **Created** and **Age** use the same timestamp. Switching between them keeps the order. Click the active header again to reverse it. Click **Name** to group images while preserving the previous order within each name. **Menu → Reset sort** restores newest first. Drag a divider to resize. **Menu → Fit columns** restores the default. |
 | Find images | Use **Search** for text or **Filters** for name, tag, ID, age, date, size, or status. Remove a filter with its `x`. **Filters → Selected** shows checked tags even when other filters hide them. |
-| Select a range | Drag from a checkbox, or check the first box and Shift-click or Ctrl-click the last. If your terminal intercepts modifiers, use **Select range** and click the last box. Starting a drag on a checked box deselects the range. Protected rows are skipped. |
-| Inspect one image | Double-click the row to see aliases, digests, and container references. **Remove this image** reviews all its tags and preserves other table selections. |
+| Select a range | Click anywhere on a row to focus it and toggle selection. Drag across rows, or click the first row and Shift-click or Ctrl-click the last. If your terminal intercepts modifiers, use **Select range** and click the last row. Starting a drag on a checked row deselects the range. Protected rows are skipped. |
+| Inspect one image | Double-click outside the checkbox to preserve selection and see aliases, digests, and container references. **Remove this image** reviews all its tags and preserves other table selections. |
 | Protect an image | In its details, check **Protect from removal**. Protection covers every tag of this image on this daemon until you clear it. [Protection preview](protection-preview.png) |
 | Remove your selection | Click **Remove selected**. Review the host and tag counts, or open **Exact references** for full IDs and tags. Confirm to proceed. **Docker output** shows command results. Enter closes the results. [Review preview](review-preview.png) |
 
@@ -89,7 +89,7 @@ removal. Esc cancels the review. Once removal starts, wait for the results.
 Scuttle asks the terminal to forward Shift-click while it runs. Some terminals
 and multiplexers reserve Shift for text selection even when Shift+Enter works.
 If Shift-click highlights text or does nothing, try Ctrl-click on the last
-checkbox, or click **Select range** and then the last checkbox.
+row, or click **Select range** and then the last row.
 The table needs at least 70 columns and 22 rows. For limited SSH terminals,
 try `--color=basic` (16 colors) or `--color=never` (monochrome).
 `--color=auto` honors terminal preferences, including `NO_COLOR`.
