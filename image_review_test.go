@@ -40,7 +40,7 @@ func TestDetailsRemovalOnlyTargetsInspectedIDAndKeepsOtherSelections(t *testing.
 		}
 	}
 	m.revealFocus()
-	n, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	n, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
 	m = n.(model)
 	m, _ = click(t, m, "remove-image", "")
 	if m.panel != "confirm" || m.imageReview == nil || len(m.selected) != 2 {

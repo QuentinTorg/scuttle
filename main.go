@@ -73,7 +73,7 @@ func main() {
 	}
 	// All-motion reporting provides hover feedback and clickable hitboxes as
 	// well as wheel scrolling. No Docker mutation or build runs on launch.
-	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion()).Run(); err != nil {
+	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion(), tea.WithFilter(terminalKeys)).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

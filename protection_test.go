@@ -99,7 +99,7 @@ func TestDetailsProtectionKeepsInspectedIdentityInSelectedView(t *testing.T) {
 			break
 		}
 	}
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
 	m = next.(model)
 	m, _ = click(t, m, "toggle-protection", "")
 	inspected, ok := m.detailsRow()

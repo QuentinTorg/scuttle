@@ -68,9 +68,24 @@ Text filters support substring, prefix, suffix, and exact matches. Age accepts
 local calendar dates. Size accepts decimal and binary units such as GB and GiB.
 Filters on different columns combine. Multiple statuses match any selected status.
 
-For keyboard navigation, use the arrow keys or j/k, Space to select, Enter for
-details, / to search, r to refresh, d to review, and q to quit. Esc closes a
-panel. Mouse use requires a terminal or multiplexer that forwards mouse events.
+### Keyboard shortcuts
+
+| Key | Action in the table |
+| --- | --- |
+| `j` / `k` or ↓ / ↑ | Move down or up |
+| `gg` / `G` | Jump to the first or last row in the current view |
+| Enter or Space | Toggle the focused checkbox |
+| Shift+Enter or `V` | Select from the last toggled checkbox through the focused row, skipping protected images |
+| `i` | Inspect the focused image |
+| `/` / `r` / `d` | Search, refresh, or review removals |
+| `q` | Quit, including while images load or refresh |
+
+For example, press Enter on the first row of a range, move to the other end,
+then press Shift+Enter. Use uppercase `V` if your terminal sends the same
+keystroke for Enter and Shift+Enter. In a removal review, Enter confirms
+removal. Esc cancels the review. Once removal starts, wait for the results.
+
+Mouse use requires a terminal or multiplexer that forwards mouse events.
 The table needs at least 70 columns and 22 rows. For limited SSH terminals,
 try `--color=basic` (16 colors) or `--color=never` (monochrome).
 `--color=auto` honors terminal preferences, including `NO_COLOR`.
