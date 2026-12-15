@@ -380,7 +380,7 @@ func (m model) renderTable(c *canvas, bodyHeight int) {
 			continue
 		}
 		r := rows[index]
-		focused := m.headerField == "" && (m.focus == index || m.hoverY == y)
+		focused := m.headerField == "" && m.focus == index
 		if focused {
 			bg = bgFocus
 		}

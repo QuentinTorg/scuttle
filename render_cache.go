@@ -27,6 +27,31 @@ func hoverTarget(regions []region, x, y int) string {
 	}
 	return target
 }
+
+// Mouse and keyboard share one row cursor. The frame describes screen positions,
+// so apply the current scroll offset even before the next frame is drawn.
+func (m *model) focusPointerRow(scroll bool) {
+	if m.frame == nil || m.panel != "" || m.drag != nil || m.resize != nil {
+		return
+	}
+	index := m.top
+	for _, r := range m.frame.regions {
+		if r.Action != "row" {
+			continue
+		}
+		if r.Y == m.hoverY {
+			m.focus = index
+			m.headerField = ""
+			return
+		}
+		index++
+	}
+	// A wheel event over the toolbar can move the old focus off screen.
+	if scroll && index > m.top {
+		m.focus = max(m.top, min(m.focus, index-1))
+	}
+}
+
 func (m *model) prepareFrame() {
 	text, regions := m.render()
 	m.frame = &renderedFrame{text: text, regions: regions, hover: hoverTarget(regions, m.hoverX, m.hoverY)}
@@ -38,7 +63,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.frame == nil {
 			m.prepareFrame()
 		}
-		if m.hoverPending || hoverTarget(m.frame.regions, m.hoverX, m.hoverY) == m.frame.hover {
+		// Update focus immediately so a key arriving before the hover tick
+		// acts on the row the pointer just reached.
+		oldFocus, oldHeader := m.focus, m.headerField
+		m.focusPointerRow(false)
+		if m.hoverPending || (oldFocus == m.focus && oldHeader == m.headerField && hoverTarget(m.frame.regions, m.hoverX, m.hoverY) == m.frame.hover) {
 			return m, nil
 		}
 		// Mouse input may arrive faster than the terminal can display it. Keep the
@@ -54,9 +83,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.hoverPending = false
-		if m.frame == nil || hoverTarget(m.frame.regions, m.hoverX, m.hoverY) != m.frame.hover {
-			m.prepareFrame()
-		}
+		m.prepareFrame()
 		return m, nil
 	}
 	next, cmd := m.update(msg)

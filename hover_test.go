@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -89,4 +90,56 @@ func BenchmarkPassiveHover(b *testing.B) {
 		m, _ = passiveMotion(m, n%100+1, 4)
 		_ = m.View()
 	}
+}
+
+func TestMouseKeyboardShareRowFocus(t *testing.T) {
+	m := testModel(t)
+	m.toggleRow(0)
+	m.prepareFrame()
+	var y int
+	for _, r := range m.frame.regions {
+		if r.Action == "row" && r.Value == "5" {
+			y = r.Y
+			break
+		}
+	}
+	if y == 0 {
+		t.Fatal("missing sixth row")
+	}
+	apply := func(msg tea.Msg) {
+		next, _ := m.Update(msg)
+		m = next.(model)
+	}
+	check := func(want int) {
+		t.Helper()
+		if m.focus != want || len(m.selected) != 1 || !m.selected[m.rows[0].Key] {
+			t.Fatalf("wanted focus %d and only the original check, got %d and %v", want, m.focus, m.selected)
+		}
+		// The focused row has a blue leading border. Checked images keep
+		// their independent selection color when the cursor moves away.
+		view := m.View()
+		count := strings.Count(view, paint("│", fgBlue, bgFocus, false)) +
+			strings.Count(view, paint("│", fgBlue, bgSelectedFocus, false))
+		if count != 1 {
+			t.Fatalf("expected one row cursor, got %d", count)
+		}
+	}
+	m, _ = passiveMotion(m, 3, y)
+	apply(hoverFrameMsg{m.hoverSerial})
+	check(5)
+	apply(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	check(6)
+	apply(tea.MouseMsg{X: 20, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	check(8)
+	apply(tea.KeyMsg{Type: tea.KeyUp})
+	check(7)
+	m, _ = passiveMotion(m, 20, y+1)
+	token := m.hoverSerial
+	apply(tea.KeyMsg{Type: tea.KeyDown})
+	apply(hoverFrameMsg{token})
+	check(10)
+	for i := 0; i < m.pageSize(); i++ {
+		apply(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	check(10 + m.pageSize())
 }

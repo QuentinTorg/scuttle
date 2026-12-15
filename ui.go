@@ -563,28 +563,26 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		if v.Button == tea.MouseButtonWheelUp {
+		if v.Button == tea.MouseButtonWheelUp || v.Button == tea.MouseButtonWheelDown {
 			m.rowClick = rowClick{}
 			if m.panel != "" {
-				m.scrollPanel(-3)
-			} else {
+				if v.Button == tea.MouseButtonWheelUp {
+					m.scrollPanel(-3)
+				} else {
+					m.scrollPanel(1)
+				}
+				return m, nil
+			}
+			if v.Button == tea.MouseButtonWheelUp {
 				m.top = max(0, m.top-3)
-			}
-			if m.drag != nil {
-				m.moveDrag(false)
-			}
-			return m, nil
-		}
-		if v.Button == tea.MouseButtonWheelDown {
-			m.rowClick = rowClick{}
-			if m.panel != "" {
-				m.scrollPanel(1)
 			} else {
 				m.top += 3
 				m.clamp()
 			}
 			if m.drag != nil {
 				m.moveDrag(false)
+			} else {
+				m.focusPointerRow(true)
 			}
 			return m, nil
 		}
@@ -628,6 +626,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case tea.KeyMsg:
+		m.hoverX, m.hoverY = -1, -1
 		key := v.String()
 		if m.pendingG && key == "g" {
 			key = "gg"
@@ -1005,6 +1004,7 @@ func (m model) action(action, value string) (tea.Model, tea.Cmd) {
 		var offset int
 		fmt.Sscanf(value, "%d", &offset)
 		m.top = max(0, offset)
+		m.focusPointerRow(true)
 	case "fit-columns":
 		m.columnWidths = nil
 		m.resize = nil
