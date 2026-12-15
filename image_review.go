@@ -24,7 +24,7 @@ func (m model) reviewSnapshot() Snapshot {
 	return m.snapshot
 }
 func (m model) canRemoveFocused() bool {
-	if m.panel != "details" || m.snapshot.Builds > 0 {
+	if m.panel != "details" {
 		return false
 	}
 	row, ok := m.detailsRow()
@@ -79,7 +79,7 @@ func remainingImages(images []Image, removed []Removal) []Image {
 // A retry is a new review of surviving ID/reference pairs only. Never pick up
 // a moved tag, a newly added alias, or an unrelated checkbox from the table.
 func (m model) retryTargets() []Removal {
-	if m.panel != "results" || m.busy || m.status != "" || m.snapshot.Builds > 0 || m.snapshot.Daemon != m.lastSnapshot.Daemon {
+	if m.panel != "results" || m.busy || m.status != "" || m.snapshot.Daemon != m.lastSnapshot.Daemon {
 		return nil
 	}
 	eligible := make(map[string]map[string]bool)

@@ -106,6 +106,8 @@ func tagScope(total, selected int) string {
 	}
 }
 
+const activeBuildWarning = "Build active at refresh. It may need these tags."
+
 type removalPage struct {
 	width, height, bodyHeight      int
 	title, summary, target, accent string
@@ -222,7 +224,9 @@ func (m model) removalPage() removalPage {
 		if untagged {
 			p.notes = append(p.notes, "Untagged build stages may need rebuilding.")
 		}
-		if snapshot.BuildWarning != "" {
+		if snapshot.Builds > 0 {
+			p.notes = append(p.notes, activeBuildWarning)
+		} else if snapshot.BuildWarning != "" {
 			warning := clean(snapshot.BuildWarning)
 			// Preserve long diagnostics in Exact references without ever letting
 			// unbounded metadata displace the confirmation or the target table.

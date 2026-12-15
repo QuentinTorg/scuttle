@@ -84,7 +84,7 @@ func (m model) chrome() (canvas, canvas) {
 		footer.add(" " + paint(ellipsis(m.status, m.width-2), fgMuted, bgBase, false))
 	}
 	if m.snapshot.Builds > 0 {
-		footer.add(" " + paint("Removal paused during active builds", fgAmber, bgBase, true))
+		footer.add(" " + paint(activeBuildWarning, fgAmber, bgBase, true))
 	} else if m.snapshot.BuildWarning != "" {
 		footer.add(" " + paint(ellipsis(m.snapshot.BuildWarning, m.width-2), fgAmber, bgBase, false))
 	}
@@ -99,7 +99,7 @@ func (m model) removalBar(c *canvas) {
 	x := c.width - width - 1
 	y := len(c.lines)
 	selected, hidden, nominal, anchorVisible := m.selectionSummary()
-	ready := selected > 0 && !m.busy && m.snapshot.Builds == 0
+	ready := selected > 0 && !m.busy
 	edge, fg, bg := fgMuted, fgText, bgHeader
 	if ready {
 		edge, fg, bg = fgRed, bgBase, fgRed

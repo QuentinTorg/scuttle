@@ -21,6 +21,7 @@ func (b *recordingRemovalBackend) Remove(ctx context.Context, s Snapshot, rs []R
 }
 func TestDetailsRemovalOnlyTargetsInspectedIDAndKeepsOtherSelections(t *testing.T) {
 	m := testModel(t)
+	m.snapshot.Builds = 1
 	backend := &recordingRemovalBackend{demoBackend: m.backend.(*demoBackend)}
 	m.backend = backend
 	var target Row
@@ -118,7 +119,7 @@ func TestDetailsReviewRetainsEvidenceAcrossRefreshAndProtection(t *testing.T) {
 		t.Fatal("review evidence silently replaced by refresh")
 	}
 	m, _ = click(t, m, "close", "")
-	for _, protection := range []string{"container", "intermediate", "build"} {
+	for _, protection := range []string{"container", "intermediate"} {
 		t.Run(protection, func(t *testing.T) {
 			m := testModel(t)
 			m.focus = 0
@@ -129,8 +130,6 @@ func TestDetailsReviewRetainsEvidenceAcrossRefreshAndProtection(t *testing.T) {
 			case "intermediate":
 				m.showIntermediates = true
 				m.rows[0].Image.Kind = kindIntermediate
-			case "build":
-				m.snapshot.Builds = 1
 			}
 			m, _ = click(t, m, "remove-image", "")
 			if m.panel != "details" || m.imageReview != nil {
@@ -235,6 +234,7 @@ func TestBatchProgressAndScopedRetry(t *testing.T) {
 	}
 	next, _ = m.Update(refresh())
 	m = next.(model)
+	m.snapshot.Builds = 1
 	m.selected[m.rows[len(m.rows)-1].Key] = true
 	m, cmd = click(t, m, "retry", "")
 	retry := m.reviewRemovals()

@@ -228,7 +228,7 @@ func (d Docker) Load(ctx context.Context) (Snapshot, error) {
 }
 
 // Revalidate only the reviewed image during removal. Container references,
-// daemon identity and builder status are live checks for every image.
+// and daemon identity are live checks. Build activity is advisory only.
 func (d Docker) loadInventory(ctx context.Context, target string) (Snapshot, error) {
 	s := Snapshot{At: time.Now()}
 	var err error
@@ -251,7 +251,9 @@ func (d Docker) loadInventory(ctx context.Context, target string) (Snapshot, err
 	if err != nil {
 		return s, err
 	}
-	s.Builds, s.BuildWarning = d.buildStatus(ctx)
+	if target == "" {
+		s.Builds, s.BuildWarning = d.buildStatus(ctx)
+	}
 	return s, nil
 }
 func equalStrings(a, b []string) bool {
@@ -287,14 +289,6 @@ images:
 		if fresh.Daemon != original.Daemon {
 			fail("Skipped: Docker daemon changed.")
 			break
-		}
-		if fresh.Builds > 0 {
-			fail("Skipped: a build is running on the configured builder.")
-			continue
-		}
-		if fresh.BuildWarning != "" && original.BuildWarning == "" {
-			fail("Skipped: build status became unavailable. Refresh and review again.")
-			continue
 		}
 		i, ok := imageMap(fresh.Images)[r.ID]
 		if !ok {
