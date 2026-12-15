@@ -148,7 +148,7 @@ func (m model) removalPage() removalPage {
 		count += len(r.Refs)
 		untagged = untagged || len(image.Tags) == 0
 		outcome, color, message := "Not run", fgAmber, "No result returned."
-		if results && n < len(m.results) {
+		if (results || m.busy) && n < len(m.results) {
 			result := m.results[n]
 			message = result.Detail
 			switch {
@@ -192,6 +192,9 @@ func (m model) removalPage() removalPage {
 				color = ""
 			}
 			p.grid.add(n, color, values...)
+			if results && outcome != "Done" {
+				p.grid.add(n, "", ellipsis(clean(message), p.grid.widths[0]))
+			}
 		}
 	}
 	p.summary = countNoun(len(rs), "image") + "  ·  " + countNoun(count, "reference")
@@ -207,9 +210,13 @@ func (m model) removalPage() removalPage {
 	} else {
 		if m.imageReview != nil {
 			p.title = "Review this image only"
+			if m.imageReview.retry {
+				p.title = "Review retry"
+			}
 		}
 		if m.busy {
-			p.title = "Removing…"
+			p.title = fmt.Sprintf("Removing %d of %d", len(m.results)+1, len(rs))
+			p.summary = fmt.Sprintf("%d done · %d incomplete", completed, len(m.results)-completed)
 		}
 		p.notes = append(p.notes, size(nominal)+" nominal · Shared layers can limit disk savings.")
 		if untagged {
@@ -301,7 +308,10 @@ func (m model) removalContent() (canvas, string) {
 	}
 	var actions [][2]string
 	if m.panel == "results" {
-		actions = [][2]string{{" Close (Enter) ", "close"}}
+		if len(m.retryTargets()) > 0 {
+			actions = append(actions, [2]string{" Review retry ", "retry"})
+		}
+		actions = append(actions, [2]string{" Close (Enter) ", "close"})
 	} else if !m.busy {
 		actions = [][2]string{{" Cancel ", "close"}, {"   Confirm removal   ", "confirm"}}
 	}

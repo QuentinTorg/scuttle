@@ -94,6 +94,14 @@ The table needs at least 70 columns and 22 rows. For limited SSH terminals,
 try `--color=basic` (16 colors) or `--color=never` (monochrome).
 `--color=auto` honors terminal preferences, including `NO_COLOR`.
 
+## Removal progress and retries
+
+Scuttle checks and removes one image at a time. Each image gets its own
+five-minute timeout. If a removal fails, **Docker output** shows the full
+error. After the inventory refreshes, **Review retry** opens a new confirmation
+for the original references that still match and can be removed. Check the
+list before confirming. Scuttle never retries automatically.
+
 ## What removal checks
 
 - Scuttle checks the daemon ID, current tags and digests, container references

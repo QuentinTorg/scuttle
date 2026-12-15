@@ -213,3 +213,23 @@ func TestDeletionDoesNotTouchOtherSelectedGroupsAfterDaemonChange(t *testing.T) 
 		t.Fatal("daemon change did not stop batch")
 	}
 }
+
+func TestTaggedRemovalInspectsOnlyReviewedImage(t *testing.T) {
+	f := fixtureDocker()
+	target := f.images[0]
+	d := Docker{run: func(ctx context.Context, args ...string) ([]byte, error) {
+		if args[0] == "image" && args[1] == "ls" {
+			t.Fatal("tagged removal listed the entire image inventory")
+		}
+		if args[0] == "image" && args[1] == "inspect" && args[3] != "{{.Id}}" {
+			if len(args) != 5 || args[4] != target.ID {
+				t.Fatalf("unexpected inspect scope: %v", args)
+			}
+		}
+		return f.run(ctx, args...)
+	}}
+	got := d.Remove(context.Background(), Snapshot{Daemon: f.daemon, Images: f.images}, []Removal{{target.ID, target.Tags[:1]}})
+	if len(got) != 1 || !got[0].OK || len(f.mutations) != 1 {
+		t.Fatalf("removal failed: %+v", got)
+	}
+}
