@@ -125,32 +125,8 @@ func (d *demoBackend) Remove(_ context.Context, _ Snapshot, rs []Removal) []Resu
 	defer d.mu.Unlock()
 	var result []Result
 	for _, r := range rs {
-		for n := 0; n < len(d.s.Images); n++ {
-			i := d.s.Images[n]
-			if i.ID != r.ID {
-				continue
-			}
-			left := []string{}
-			for _, tag := range i.Tags {
-				found := false
-				for _, ref := range r.Refs {
-					if tag == ref {
-						found = true
-					}
-				}
-				if !found {
-					left = append(left, tag)
-				}
-			}
-			if len(left) == 0 {
-				d.s.Images = append(d.s.Images[:n], d.s.Images[n+1:]...)
-			} else {
-				i.Tags = left
-				d.s.Images[n] = i
-			}
-			break
-		}
 		result = append(result, Result{shortID(r.ID), "DEMO: simulated removal of " + strings.Join(r.Refs, ", "), true})
 	}
+	d.s.Images = remainingImages(d.s.Images, rs)
 	return result
 }

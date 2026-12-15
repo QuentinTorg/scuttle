@@ -201,7 +201,7 @@ func (m model) removalPage() removalPage {
 		if completed < len(rs) {
 			p.accent = fgAmber
 		}
-		if m.status != "" && !m.busy {
+		if m.status != "" {
 			p.notes = append(p.notes, ellipsis(m.status, width))
 		}
 	} else {
@@ -287,7 +287,7 @@ func (m model) removalContent() (canvas, string) {
 	c.blank()
 	for n, note := range p.notes {
 		color := fgAmber
-		if n == 0 && m.panel == "confirm" {
+		if n == 0 && (m.panel == "confirm" || m.busy) {
 			color = fgMuted
 		}
 		c.add("  " + paint(ellipsis(note, width), color, bgBase, false))
