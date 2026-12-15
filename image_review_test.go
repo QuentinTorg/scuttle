@@ -139,3 +139,59 @@ func TestDetailsReviewRetainsEvidenceAcrossRefreshAndProtection(t *testing.T) {
 		})
 	}
 }
+
+func TestResultsUpdateTableBeforeRefreshCompletes(t *testing.T) {
+	m := testModel(t)
+	var alias, untagged, failed Row
+	for _, row := range m.rows {
+		if m.blocked(row) {
+			continue
+		}
+		switch len(row.Image.Tags) {
+		case 0:
+			untagged = row
+		case 1:
+			failed = row
+		case 2:
+			alias = row
+		}
+	}
+	msg := removedMsg{Snapshot: m.snapshot}
+	for _, row := range []Row{alias, untagged, failed} {
+		m.selected[row.Key] = true
+		msg.Removals = append(msg.Removals, Removal{ID: row.Image.ID, Refs: []string{row.Ref}})
+		msg.Results = append(msg.Results, Result{OK: row.Key != failed.Key})
+	}
+	m.anchorKey = alias.Key
+	next, refresh := m.Update(msg)
+	m = next.(model)
+	if refresh == nil || !m.busy || !strings.Contains(m.View(), "Refreshing image list") {
+		t.Fatal("missing background refresh or progress indication")
+	}
+	if len(imageMap(m.lastSnapshot.Images)[alias.Image.ID].Tags) != 2 {
+		t.Fatal("results lost the original alias evidence")
+	}
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = next.(model)
+	if m.panel != "" || !m.busy || m.anchorKey != "" || len(m.selected) != 1 || !m.selected[failed.Key] {
+		t.Fatal("closing results during refresh lost the failed selection or retained a successful one")
+	}
+	images := imageMap(m.snapshot.Images)
+	if _, found := images[untagged.Image.ID]; found {
+		t.Fatal("successfully removed untagged image is still visible")
+	}
+	if tags := images[alias.Image.ID].Tags; len(tags) != 1 || tags[0] == alias.Ref {
+		t.Fatal("wrong remaining tags after removing one alias")
+	}
+	for _, row := range m.rows {
+		if row.Key == alias.Key || row.Key == untagged.Key {
+			t.Fatal("removed reference stayed in the table")
+		}
+	}
+	// Simulate another client restoring references while the read was pending.
+	next, _ = m.Update(refresh())
+	m = next.(model)
+	if m.busy || len(m.rows) != len(rowsFor(msg.Snapshot)) || len(m.selected) != 1 || !m.selected[failed.Key] {
+		t.Fatal("fresh inventory did not reconcile with the table after closing results")
+	}
+}

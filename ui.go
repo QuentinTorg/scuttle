@@ -430,6 +430,43 @@ func (m model) removalCommand() tea.Cmd {
 	}
 }
 
+func (m *model) syncRows() {
+	// Preserve the old row order before stable sorting so refreshes do not
+	// shuffle ties or detach selections from their immutable ID/reference key.
+	fresh := rowsFor(m.snapshot)
+	bykey := map[string]Row{}
+	for _, r := range fresh {
+		bykey[r.Key] = r
+	}
+	ordered := []Row{}
+	for _, r := range m.rows {
+		if n, ok := bykey[r.Key]; ok {
+			ordered = append(ordered, n)
+			delete(bykey, r.Key)
+		}
+	}
+	for _, r := range fresh {
+		if _, ok := bykey[r.Key]; ok {
+			ordered = append(ordered, r)
+			delete(bykey, r.Key)
+		}
+	}
+	m.rows = ordered
+	applySort(m.rows, m.sorts)
+	keys := map[string]bool{}
+	for _, r := range m.rows {
+		keys[r.Key] = !m.blocked(r)
+	}
+	for key := range m.selected {
+		if !keys[key] {
+			delete(m.selected, key)
+		}
+	}
+	if !keys[m.anchorKey] {
+		m.anchorKey = ""
+	}
+}
+
 func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -465,40 +502,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.status = ""
 		}
-		// Preserve the old row order before stable sorting so refreshes do not
-		// shuffle ties or detach selections from their immutable ID/reference key.
-		fresh := rowsFor(m.snapshot)
-		bykey := map[string]Row{}
-		for _, r := range fresh {
-			bykey[r.Key] = r
-		}
-		ordered := []Row{}
-		for _, r := range m.rows {
-			if n, ok := bykey[r.Key]; ok {
-				ordered = append(ordered, n)
-				delete(bykey, r.Key)
-			}
-		}
-		for _, r := range fresh {
-			if _, ok := bykey[r.Key]; ok {
-				ordered = append(ordered, r)
-				delete(bykey, r.Key)
-			}
-		}
-		m.rows = ordered
-		applySort(m.rows, m.sorts)
-		keys := map[string]bool{}
-		for _, r := range m.rows {
-			keys[r.Key] = !m.blocked(r)
-		}
-		for key := range m.selected {
-			if !keys[key] {
-				delete(m.selected, key)
-			}
-		}
-		if !keys[m.anchorKey] {
-			m.anchorKey = ""
-		}
+		m.syncRows()
 		if m.panel == "details" && m.detailKey != "" {
 			if _, ok := m.detailsRow(); !ok {
 				m.panel = ""
@@ -517,7 +521,20 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.panel = "results"
 		m.panelOffset = 0
 		m.busy = true
-		m.status = "Refreshing after removal..."
+		m.status = "Refreshing image list…"
+		// Reflect confirmed successes before a slow remote inventory read.
+		// The full refresh also reconciles partial failures and concurrent changes.
+		var completed []Removal
+		for i, removal := range v.Removals {
+			if i < len(v.Results) && v.Results[i].OK {
+				completed = append(completed, removal)
+			}
+		}
+		if len(completed) > 0 {
+			m.snapshot.Images = remainingImages(m.snapshot.Images, completed)
+			m.syncRows()
+			m.clamp()
+		}
 		m.loadDone = make(chan struct{})
 		return m, m.loadCommand()
 	case dragScrollMsg:

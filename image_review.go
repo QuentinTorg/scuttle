@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // A details-originated review has its own immutable target and evidence. Never
 // borrow or temporarily replace table selection to implement single-image rm.
 // Retaining the reviewed snapshot also makes concurrent retags fail fresh checks.
@@ -42,4 +44,33 @@ func (m *model) reviewFocusedImage() {
 	m.reviewTab = ""
 	m.panel = "confirm"
 	m.panelOffset = 0
+}
+
+// Keep the review snapshot intact while updating the inventory. A successful
+// tag removal can leave other aliases of the same image available.
+func remainingImages(images []Image, removed []Removal) []Image {
+	// Each reviewed image has one removal group containing its exact references.
+	refs := make(map[string][]string, len(removed))
+	for _, r := range removed {
+		refs[r.ID] = r.Refs
+	}
+	remaining := make([]Image, 0, len(images))
+	for _, image := range images {
+		if deleted := refs[image.ID]; len(deleted) > 0 {
+			if len(image.Tags) == 0 {
+				if slices.Contains(deleted, image.ID) {
+					continue
+				}
+			} else {
+				image.Tags = slices.DeleteFunc(slices.Clone(image.Tags), func(tag string) bool {
+					return slices.Contains(deleted, tag)
+				})
+				if len(image.Tags) == 0 {
+					continue
+				}
+			}
+		}
+		remaining = append(remaining, image)
+	}
+	return remaining
 }
