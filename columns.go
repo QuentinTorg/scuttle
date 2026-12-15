@@ -15,7 +15,7 @@ func (m model) tableColumns() []column {
 		}
 		return cols
 	}
-	minimum := []int{10, 8, 11, 5, 7, 6, 6}
+	minimum := []int{10, 8, 11, 6, 7, 6, 6}
 	budget := max(0, m.width-8-(len(cols)-1))
 	used := 0
 	for n := range cols {
