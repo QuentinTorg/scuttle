@@ -144,7 +144,8 @@ func (m model) visible() []Row {
 		if m.mode == "Untagged" && len(r.Image.Tags) > 0 {
 			continue
 		}
-		if m.mode == "Selected" && !m.selected[r.Key] {
+		// Keep the just-unchecked row under the pointer for a possible double-click.
+		if m.mode == "Selected" && !m.selected[r.Key] && r.Key != m.rowClick.key {
 			continue
 		}
 		out = append(out, r)
@@ -558,6 +559,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.loadDone = make(chan struct{})
 		return m, m.loadCommand()
+	case clickExpired:
+		if m.rowClick.at.Equal(time.Time(v)) {
+			m.rowClick = rowClick{}
+			m.clamp()
+		}
 	case dragScrollMsg:
 		if m.drag != nil && m.drag.token == v.token {
 			m.moveDrag(true)
@@ -625,9 +631,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if v.Action == tea.MouseActionPress && v.Button == tea.MouseButtonLeft {
+			_, regions := m.render()
 			previousClick := m.rowClick
 			m.rowClick = rowClick{}
-			_, regions := m.render()
 			for n := len(regions) - 1; n >= 0; n-- {
 				r := regions[n]
 				if v.Y == r.Y && v.X >= r.X && v.X < r.X+r.W {
@@ -637,27 +643,19 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if r.Action == "backdrop" {
 						return m.action("close", "")
 					}
-					if r.Action == "row" {
-						m.choosingRangeEnd = false
+					if r.Action == "row" || r.Action == "toggle" {
 						var index int
 						fmt.Sscanf(r.Value, "%d", &index)
 						m.rowClick = previousClick
-						m.focusRow(index, v.X, v.Y, time.Now())
-						return m, nil
+						cmd := m.pressRow(index, v.X, v.Y, time.Now(), r.Action == "row", v.Shift || v.Ctrl)
+						return m, cmd
 					}
-					m.rowClick = rowClick{}
 					if r.Action == "resize" {
 						m.choosingRangeEnd = false
 						var index int
 						fmt.Sscanf(r.Value, "%d", &index)
 						m.beginResize(index, v.X)
 						return m, nil
-					}
-					if r.Action == "toggle" {
-						var index int
-						fmt.Sscanf(r.Value, "%d", &index)
-						cmd := m.beginDrag(index, v.Shift || v.Ctrl)
-						return m, cmd
 					}
 					return m.action(r.Action, r.Value)
 				}

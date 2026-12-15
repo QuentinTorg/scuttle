@@ -430,8 +430,7 @@ func (m model) renderTable(c *canvas, bodyHeight int) {
 			borderColor = fgBlue
 		}
 		c.add(" " + paint("│", borderColor, bg, false) + paint(check, checkColor, bg, true) + paint("│", fgBorder, bg, false) + styledWindow(m.gridLine(cols, values, colors, bg, false, y), m.left, contentWidth, bg) + right)
-		// The body focuses/inspects; only the checkbox starts a selection
-		// gesture. The scrollbar stays on top of both navigation targets.
+		// Both regions select. Only the row body recognizes double-clicks.
 		c.regions = append(c.regions, region{1, y, m.width - 2, "row", fmt.Sprint(index)})
 		c.regions = append(c.regions, region{2, y, 3, "toggle", fmt.Sprint(index)})
 		if len(rows) > bodyHeight {

@@ -123,9 +123,9 @@ func (m model) removalBar(c *canvas) {
 	// Footer controls are laid out locally and appended after the table.
 	// Convert hover to that same coordinate space before painting Clear.
 	c.hoverY -= m.height - y - len(button)
-	info := "Check a box to select. Double-click a row for details."
+	info := "Click a row to select. Double-click for details."
 	if lipgloss.Width(info) > x-2 {
-		info = "Check a box to select an image."
+		info = "Click a row to select."
 	}
 	left := [3]string{"", " " + paint(info, fgMuted, bgBase, false), ""}
 	if m.headerField != "" {
@@ -143,14 +143,14 @@ func (m model) removalBar(c *canvas) {
 		note := size(nominal) + " nominal"
 		rangeLabel := " Select range "
 		if m.choosingRangeEnd {
-			note = "Click the last checkbox"
+			note = "Click the last row"
 			rangeLabel = " Cancel range "
 		}
 		left[2] = " " + paint(note, fgMuted, bgBase, false)
 		if anchorVisible {
 			buttonX := lipgloss.Width(left[2]) + 1
 			left[2] += " " + c.button(rangeLabel, "range-end", "", buttonX, y+2)
-			hint := "  Shift/Ctrl-click last box"
+			hint := "  Shift/Ctrl-click last row"
 			if !m.choosingRangeEnd && lipgloss.Width(left[2])+len(hint) < x {
 				left[2] += paint(hint, fgMuted, bgBase, false)
 			}
@@ -203,7 +203,7 @@ func (m model) libraryMenu() (canvas, string) {
 		c.blank()
 		c.buttons([][3]string{{"Refresh images", "refresh", ""}, {"Fit columns", "fit-columns", ""}, {"Reset sort", "reset-sort", ""}})
 		c.blank()
-		c.line(" Drag checkboxes or Shift/Ctrl-click the last box for a range.")
+		c.line(" Drag across rows or Shift/Ctrl-click the last row for a range.")
 		c.line(" Double-click a row or press i to inspect an image.")
 		c.line(" j/k move · gg/G top/end · Enter toggle · Shift+Enter/V range")
 		c.line(" Click a heading to sort. Drag its divider to resize.")
