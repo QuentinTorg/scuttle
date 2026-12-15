@@ -208,9 +208,9 @@ func (m model) selectionSummary() (int, int, int64, bool) {
 	}
 	return len(m.selected), len(m.selected) - visible, nominal, anchorVisible
 }
-func (m model) allVisibleSelected() bool {
+func (m model) allSelectableChecked(rows []Row) bool {
 	n := 0
-	for _, r := range m.visible() {
+	for _, r := range rows {
 		if !m.blocked(r) {
 			n++
 			if !m.selected[r.Key] {
@@ -225,10 +225,10 @@ func (m model) tableCell(value string, width int, fg, bg string, bold bool) stri
 	// Use the trailing padding cell before truncating a date or a size.
 	return paint(" "+pad(ellipsis(value, width-1), width-1), fg, bg, bold)
 }
-func (m model) gridLine(values []string, colors []string, bg string, header bool, y int) string {
+func (m model) gridLine(cols []column, values []string, colors []string, bg string, header bool, y int) string {
 	var line strings.Builder
 	x := 6 - m.left
-	for n, col := range m.tableColumns() {
+	for n, col := range cols {
 		if n > 0 {
 			if header {
 				line.WriteString(m.resizeMarker(n-1, x-1, y))
@@ -267,11 +267,12 @@ func styledWindow(text string, left, width int, bg string) string {
 
 func (m model) renderTable(c *canvas, bodyHeight int) {
 	rows := m.visible()
+	cols := m.tableColumns()
 	w := m.width - 2
 	contentWidth := max(1, w-6)
 	contentX := 6
 	protectionStatus := "[P]"
-	for _, col := range m.tableColumns() {
+	for _, col := range cols {
 		if col.Field == "Used" && col.Width >= 13 {
 			protectionStatus = "[protected]"
 		}
@@ -281,7 +282,7 @@ func (m model) renderTable(c *canvas, bodyHeight int) {
 	values := []string{}
 	colors := []string{}
 	x := contentX
-	for n, col := range m.tableColumns() {
+	for n, col := range cols {
 		label := col.Label
 		switch col.Field {
 		case "Name":
@@ -337,12 +338,12 @@ func (m model) renderTable(c *canvas, bodyHeight int) {
 			checked++
 		}
 	}
-	if m.allVisibleSelected() {
+	if m.allSelectableChecked(rows) {
 		check = "[x]"
 	} else if checked > 0 {
 		check = "[-]"
 	}
-	c.add(" " + paint("│", fgBorder, bgHeader, false) + paint(check, fgBlue, bgHeader, true) + paint("│", fgBorder, bgHeader, false) + styledWindow(m.gridLine(values, colors, bgHeader, true, headerY), m.left, contentWidth, bgHeader) + paint("│", fgBorder, bgHeader, false))
+	c.add(" " + paint("│", fgBorder, bgHeader, false) + paint(check, fgBlue, bgHeader, true) + paint("│", fgBorder, bgHeader, false) + styledWindow(m.gridLine(cols, values, colors, bgHeader, true, headerY), m.left, contentWidth, bgHeader) + paint("│", fgBorder, bgHeader, false))
 	c.regions = append(c.regions, region{2, headerY, 3, "select-visible", ""})
 	// A distinct header rule makes the whole column strip an obvious target.
 	c.add(" " + paint("├"+strings.Repeat("─", w-2)+"┤", fgBorder, bgBase, false))
@@ -423,7 +424,7 @@ func (m model) renderTable(c *canvas, bodyHeight int) {
 		if focused {
 			borderColor = fgBlue
 		}
-		c.add(" " + paint("│", borderColor, bg, false) + paint(check, checkColor, bg, true) + paint("│", fgBorder, bg, false) + styledWindow(m.gridLine(values, colors, bg, false, y), m.left, contentWidth, bg) + right)
+		c.add(" " + paint("│", borderColor, bg, false) + paint(check, checkColor, bg, true) + paint("│", fgBorder, bg, false) + styledWindow(m.gridLine(cols, values, colors, bg, false, y), m.left, contentWidth, bg) + right)
 		// The body focuses/inspects; only the checkbox starts a selection
 		// gesture. The scrollbar stays on top of both navigation targets.
 		c.regions = append(c.regions, region{1, y, m.width - 2, "row", fmt.Sprint(index)})
